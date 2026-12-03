@@ -1,44 +1,112 @@
 :root {
-      color-scheme: dark;
-      font-family: "Segoe UI", "Trebuchet MS", sans-serif;
-      background: #0a131f;
-      color: #e7dcc1;
-    }
+  color-scheme: dark;
+  font-family: "Segoe UI", "Trebuchet MS", sans-serif;
+  background: #07111b;
+  color: #e7dcc1;
+}
 
-    * { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
-    body {
-      min-height: 100vh;
-      margin: 0;
-      display: grid;
-      place-items: center;
-      padding: 20px;
-      background:
-        radial-gradient(ellipse at 50% 45%, rgba(35, 67, 82, .22), transparent 62%),
-        #0a131f;
-    }
+body {
+  min-height: 100vh;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  overflow-x: hidden;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(35, 83, 91, .3), transparent 58%),
+    radial-gradient(ellipse at 50% 110%, rgba(154, 104, 49, .12), transparent 48%),
+    #07111b;
+}
 
-    main { width: min(100%, 1280px); }
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
 
-    canvas {
-      display: block;
-      width: 100%;
-      height: auto;
-      aspect-ratio: 16 / 9;
-      border: 1px solid rgba(183, 142, 76, .38);
-      box-shadow: 0 24px 80px rgba(0, 0, 0, .55), 0 0 40px rgba(49, 112, 121, .08);
-      touch-action: none;
-      cursor: crosshair;
-    }
+body::before {
+  opacity: .38;
+  background-image:
+    radial-gradient(circle, rgba(210, 224, 204, .72) 0 1px, transparent 1.5px),
+    radial-gradient(circle, rgba(103, 205, 190, .5) 0 1px, transparent 1.5px);
+  background-size: 137px 137px, 211px 211px;
+  background-position: 12px 19px, 76px 104px;
+  animation: star-drift 70s linear infinite;
+}
 
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
-    }
+body::after {
+  inset: -20%;
+  opacity: .55;
+  background:
+    radial-gradient(ellipse at 50% 50%, rgba(35, 96, 103, .14), transparent 54%),
+    radial-gradient(ellipse at 18% 68%, rgba(198, 139, 65, .08), transparent 35%);
+  filter: blur(28px);
+}
+
+main {
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 1280px);
+}
+
+main::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -9px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(94, 225, 194, .28), transparent 35%, rgba(224, 174, 95, .2));
+  filter: blur(18px);
+  opacity: .76;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 1px solid rgba(204, 169, 102, .58);
+  border-radius: 4px;
+  background: #0a131f;
+  box-shadow:
+    0 26px 90px rgba(0, 0, 0, .66),
+    0 0 0 1px rgba(94, 225, 194, .08),
+    0 0 42px rgba(49, 145, 137, .13);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes star-drift {
+  from { background-position: 12px 19px, 76px 104px; }
+  to { background-position: 149px 156px, -135px 315px; }
+}
+
+@media (max-width: 640px) {
+  body {
+    padding: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before {
+    animation: none;
+  }
+}

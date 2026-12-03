@@ -1005,6 +1005,12 @@
         ctx.strokeStyle = "#5f5037";
         ctx.lineWidth = 29;
         ctx.stroke();
+        ctx.strokeStyle = `rgba(87, 211, 183, ${.06 + state.conveyorSpeed * .09})`;
+        ctx.lineWidth = 8;
+        ctx.shadowColor = "#54ddbd";
+        ctx.shadowBlur = 12;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
         ctx.strokeStyle = "#b0955d";
         ctx.lineWidth = 2;
         ctx.stroke();
@@ -1418,7 +1424,10 @@
           ctx.arc(socketX, y, 29, 0, TAU);
           ctx.strokeStyle = "rgba(112, 231, 198, .62)";
           ctx.lineWidth = 1.5;
+          ctx.shadowColor = "#68e5c4";
+          ctx.shadowBlur = 5 + state.beamIntensity * 10;
           ctx.stroke();
+          ctx.shadowBlur = 0;
           text(index === 0 ? "UPPER SOCKET" : "LOWER SOCKET", 1120, y + 49, 7, "#c1a873", "center", 600);
         }
 
@@ -1479,9 +1488,16 @@
 
       function drawLensRays() {
         ctx.save();
+        const pulse = .9 + .1 * Math.sin(state.visualTime * 1.3);
+        const bloom = ctx.createRadialGradient(640, 360, 12, 640, 360, 470);
+        bloom.addColorStop(0, `rgba(105, 221, 193, ${.12 * pulse})`);
+        bloom.addColorStop(.28, `rgba(221, 174, 101, ${.065 * pulse})`);
+        bloom.addColorStop(1, "rgba(10, 19, 31, 0)");
+        ctx.fillStyle = bloom;
+        ctx.fillRect(0, 0, W, H);
         ctx.translate(640, 360);
         ctx.rotate(state.visualTime * .045);
-        ctx.globalAlpha = .14;
+        ctx.globalAlpha = .12 + .015 * Math.sin(state.visualTime * 1.3);
         for (let i = 0; i < 16; i++) {
           const angle = i * TAU / 16;
           const nextAngle = angle + .06;
@@ -1501,17 +1517,42 @@
         ctx.fillStyle = "rgba(4, 10, 16, .72)";
         ctx.fillRect(0, 0, W, H);
         if (state.mode === gameState.MENU) drawLensRays();
+        ctx.save();
+        ctx.shadowColor = "rgba(101, 225, 194, .24)";
+        ctx.shadowBlur = 26;
         panel(370, 220, 540, 282, "rgba(13, 27, 37, .98)");
+        ctx.restore();
         ctx.strokeStyle = "rgba(197, 158, 91, .55)";
         ctx.lineWidth = 1;
-        ctx.strokeRect(382, 232, 516, 258);
+        roundedRect(382, 232, 516, 258, 5);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(400, 244);
+        ctx.lineTo(880, 244);
+        ctx.strokeStyle = "rgba(114, 204, 181, .2)";
+        ctx.stroke();
         text("NORTH ATLANTIC LIGHTHOUSE  /  STATION 07", 640, 267, 9, "#8fa09b", "center", 600);
+        ctx.save();
+        ctx.shadowColor = "rgba(238, 206, 139, .34)";
+        ctx.shadowBlur = 16;
         text(title, 640, 315, 31, "#e8d5a5", "center", 700);
+        ctx.restore();
         text(subtitle, 640, 356, 12, "#9db0aa", "center", 500);
-        panel(515, 397, 250, 48, "#725b37");
-        ctx.fillStyle = "#d4b77a";
+        const buttonGlow = .5 + .5 * Math.sin(state.visualTime * 3);
+        const buttonFill = ctx.createLinearGradient(515, 397, 515, 445);
+        buttonFill.addColorStop(0, "#f0d496");
+        buttonFill.addColorStop(1, "#b98e50");
+        ctx.save();
+        ctx.shadowColor = "rgba(231, 186, 105, .52)";
+        ctx.shadowBlur = 8 + buttonGlow * 8;
         roundedRect(515, 397, 250, 48, 4);
+        ctx.fillStyle = buttonFill;
         ctx.fill();
+        ctx.restore();
+        roundedRect(515, 397, 250, 48, 4);
+        ctx.strokeStyle = "rgba(255, 237, 187, .84)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
         text(buttonText, 640, 421, 12, "#17232a", "center", 700);
         text("A / D or ← / → TO SET RESISTANCE  ·  KEEP FILAMENT BELOW 100°", 640, 468, 9, "#829794", "center", 600);
       }
