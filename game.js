@@ -126,6 +126,7 @@
         flareTimer: 0,
         flareCooldown: 0,
         repairCooldown: 0,
+        integrityWarningCooldown: 0,
         difficulty: savedPreferences.difficulty,
         highContrast: savedPreferences.highContrast,
         reducedMotion: savedPreferences.reducedMotion,
@@ -609,6 +610,7 @@
         state.flareTimer = 0;
         state.flareCooldown = 0;
         state.repairCooldown = 0;
+        state.integrityWarningCooldown = 0;
         state.badgesThisRun = [];
         state.runRecorded = false;
         state.nextPrismId = 1;
@@ -653,6 +655,7 @@
         state.flareTimer = Math.max(0, state.flareTimer - dt);
         state.flareCooldown = Math.max(0, state.flareCooldown - dt);
         state.repairCooldown = Math.max(0, state.repairCooldown - dt);
+        state.integrityWarningCooldown = Math.max(0, state.integrityWarningCooldown - dt);
         const naturalFog = clamp(.52 + waveSpec.fogAmplitude * Math.sin(state.elapsed * .19) + .1 * Math.sin(state.elapsed * .51 + .8), .18, .94);
         state.fogDensity = state.flareTimer > 0 ? Math.max(.08, naturalFog * .35) : naturalFog;
         state.lowerClutchTimer = Math.max(0, state.lowerClutchTimer - dt);
@@ -813,6 +816,11 @@
             prisms.splice(i, 1);
           }
         }
+        if (state.integrity > 0 && state.integrity <= 25 && state.integrityWarningCooldown <= 0) {
+          state.integrityWarningCooldown = 5;
+          audioEngine.buzzer();
+          setMessage("CRITICAL LENS INTEGRITY  /  REPAIR NOW", 1.8);
+        }
         if (state.messageTimer > 0) state.messageTimer = Math.max(0, state.messageTimer - dt);
         if (state.integrity <= 0 && state.mode !== gameState.WATCH_COMPLETE) {
           state.mode = gameState.GAMEOVER;
@@ -912,7 +920,7 @@
 
         text("SHIPS GUIDED", 352, 32, 8, "#91a4a0", "left", 600);
         text(`${String(state.score).padStart(2, "0")} / ${TOTAL_SHIPS}`, 352, 59, 17, "#e3d0a2", "left", 600);
-        text("LENS INTEGRITY", 450, 32, 8, "#91a4a0", "left", 600);
+        text("LENS INTEGRITY", 450, 32, 8, state.integrity <= 25 ? "#ff7359" : "#91a4a0", "left", 600);
         for (let i = 0; i < 3; i++) drawLensIcon(461 + i * 23, 59, clamp(state.integrity / 100 * 3 - (2 - i), 0, 1));
 
         const waveSpec = waveSpecs[state.wave - 1];
