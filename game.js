@@ -1716,6 +1716,10 @@
         ctx.fillStyle = "rgba(4, 10, 16, .72)";
         ctx.fillRect(0, 0, W, H);
         if (state.mode === gameState.MENU) drawLensRays();
+        if (state.mode === gameState.MENU) {
+          text(`CAREER LOG  ·  ${careerRecords.lifetimeGuided} SHIPS  ·  ${careerRecords.watchesCompleted} WATCHES  ·  ${careerRecords.badges.length} BADGES`,
+            640, 201, 8, "#9db0aa", "center", 600);
+        }
         ctx.save();
         ctx.shadowColor = "rgba(101, 225, 194, .24)";
         ctx.shadowBlur = 26;
