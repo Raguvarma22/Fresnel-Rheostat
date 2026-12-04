@@ -82,6 +82,14 @@ canvas {
   cursor: crosshair;
 }
 
+html.high-contrast canvas {
+  filter: contrast(1.35) saturate(1.2);
+}
+
+html.reduced-motion body::before {
+  animation: none;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

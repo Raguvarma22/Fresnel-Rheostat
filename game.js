@@ -33,7 +33,45 @@
       const lerp = (a, b, t) => a + (b - a) * t;
       const rand = (min, max) => min + Math.random() * (max - min);
 
-      const gameState = { MENU: "MENU", PLAYING: "PLAYING", PAUSED: "PAUSED", GAMEOVER: "GAMEOVER", WATCH_COMPLETE: "WATCH_COMPLETE" };
+      const gameState = { MENU: "MENU", PLAYING: "PLAYING", PAUSED: "PAUSED", HELP: "HELP", GAMEOVER: "GAMEOVER", WATCH_COMPLETE: "WATCH_COMPLETE" };
+      const difficultySpecs = {
+        CALM: { label: "CALM", spawnMultiplier: 1.18, speedMultiplier: .88, matchChanceOffset: .08, startingIntegrity: 100 },
+        STANDARD: { label: "STANDARD", spawnMultiplier: 1, speedMultiplier: 1, matchChanceOffset: 0, startingIntegrity: 100 },
+        STORM: { label: "STORM", spawnMultiplier: .84, speedMultiplier: 1.12, matchChanceOffset: -.08, startingIntegrity: 85 }
+      };
+      const achievementLabels = {
+        firstLight: "FIRST LIGHT",
+        steadyHand: "STEADY HAND",
+        fullWatch: "FULL WATCH",
+        clearSkies: "CLEAR SKIES"
+      };
+      const savedPreferences = (() => {
+        try {
+          const preferences = JSON.parse(localStorage.getItem("brass-beam-preferences") || "{}");
+          return {
+            difficulty: Object.prototype.hasOwnProperty.call(difficultySpecs, preferences.difficulty) ? preferences.difficulty : "STANDARD",
+            muted: preferences.muted === true,
+            highContrast: preferences.highContrast === true,
+            reducedMotion: preferences.reducedMotion === true
+          };
+        } catch (error) {
+          console.warn("Game preferences are unavailable.", error);
+          return { difficulty: "STANDARD", muted: false, highContrast: false, reducedMotion: false };
+        }
+      })();
+      const careerRecords = (() => {
+        try {
+          const records = JSON.parse(localStorage.getItem("brass-beam-career") || "{}");
+          return {
+            lifetimeGuided: Number.isFinite(records.lifetimeGuided) && records.lifetimeGuided > 0 ? records.lifetimeGuided : 0,
+            watchesCompleted: Number.isFinite(records.watchesCompleted) && records.watchesCompleted > 0 ? records.watchesCompleted : 0,
+            badges: Array.isArray(records.badges) ? records.badges.filter(badge => Object.prototype.hasOwnProperty.call(achievementLabels, badge)) : []
+          };
+        } catch (error) {
+          console.warn("Career records are unavailable.", error);
+          return { lifetimeGuided: 0, watchesCompleted: 0, badges: [] };
+        }
+      })();
       const waveSpecs = [
         { name: "Calm Dusk", spawnInterval: 3.2, lowerRatio: .86, speedMultiplier: 1, fogAmplitude: .14, matchChance: .9 },
         { name: "Cross-Currents", spawnInterval: 2.8, lowerRatio: .81, speedMultiplier: 1.04, fogAmplitude: .21, matchChance: .86 },
@@ -67,6 +105,18 @@
         peakAmperage: 0,
         deliveries: 0,
         collisionsAvoided: 0,
+        combo: 0,
+        bestCombo: 0,
+        comboBonus: 0,
+        flareTimer: 0,
+        flareCooldown: 0,
+        repairCooldown: 0,
+        difficulty: savedPreferences.difficulty,
+        highContrast: savedPreferences.highContrast,
+        reducedMotion: savedPreferences.reducedMotion,
+        badgesThisRun: [],
+        runRecorded: false,
+        previousMode: gameState.MENU,
         nextPrismId: 1,
         filamentTemp: 22,
         breakerTimer: 0,
@@ -158,6 +208,7 @@
         let gearGain = null;
         let noiseBuffer = null;
         let lastUpdate = 0;
+        let muted = savedPreferences.muted;
 
         function unlock() {
           if (!audioContext) {
@@ -165,7 +216,7 @@
             if (!AudioContextClass) return;
             audioContext = new AudioContextClass();
             masterGain = audioContext.createGain();
-            masterGain.gain.value = .42;
+            masterGain.gain.value = muted ? 0 : .42;
             masterGain.connect(audioContext.destination);
 
             humOscillator = audioContext.createOscillator();
@@ -194,7 +245,7 @@
         }
 
         function tone(frequency, type, duration, volume, endFrequency = frequency) {
-          if (!audioContext) return;
+          if (!audioContext || muted) return;
           const oscillator = audioContext.createOscillator();
           const gain = audioContext.createGain();
           const now = audioContext.currentTime;
@@ -220,7 +271,7 @@
         }
 
         function shatter() {
-          if (!audioContext || !noiseBuffer) return;
+          if (!audioContext || !noiseBuffer || muted) return;
           const source = audioContext.createBufferSource();
           const filter = audioContext.createBiquadFilter();
           const gain = audioContext.createGain();
@@ -260,6 +311,14 @@
 
         return {
           unlock,
+          toggleMuted() {
+            muted = !muted;
+            if (masterGain && audioContext) {
+              masterGain.gain.setTargetAtTime(muted ? 0 : .42, audioContext.currentTime, .04);
+            }
+            return muted;
+          },
+          isMuted() { return muted; },
           tick() { tone(1450, "square", .035, .025, 980); },
           chime,
           shatter,
@@ -311,7 +370,8 @@
         const track = Math.random() < .5 ? "upper" : "lower";
         const target = targetQueue[0];
         let kind = randomPrismKind();
-        if (target && Math.random() < waveSpecs[state.wave - 1].matchChance) {
+        const matchChance = clamp(waveSpecs[state.wave - 1].matchChance + difficultySpecs[state.difficulty].matchChanceOffset, .4, .98);
+        if (target && Math.random() < matchChance) {
           kind = target;
         } else if (target && kind === target) {
           kind = prismKinds[(prismKinds.indexOf(target) + 1 + Math.floor(Math.random() * 2)) % prismKinds.length];
@@ -341,12 +401,77 @@
         state.messageTimer = duration;
       }
 
+      function savePreferences() {
+        try {
+          localStorage.setItem("brass-beam-preferences", JSON.stringify({
+            difficulty: state.difficulty,
+            muted: audioEngine.isMuted(),
+            highContrast: state.highContrast,
+            reducedMotion: state.reducedMotion
+          }));
+        } catch (error) {
+          console.warn("Game preferences could not be saved.", error);
+        }
+      }
+
+      function applyDisplayPreferences() {
+        document.documentElement.classList.toggle("high-contrast", state.highContrast);
+        document.documentElement.classList.toggle("reduced-motion", state.reducedMotion);
+      }
+
+      function toggleSound() {
+        const muted = audioEngine.toggleMuted();
+        savePreferences();
+        setMessage(muted ? "SOUND MUTED" : "SOUND RESTORED", 1.4);
+      }
+
+      function toggleHighContrast() {
+        state.highContrast = !state.highContrast;
+        applyDisplayPreferences();
+        savePreferences();
+        setMessage(state.highContrast ? "HIGH CONTRAST ENABLED" : "HIGH CONTRAST DISABLED", 1.4);
+      }
+
+      function toggleReducedMotion() {
+        state.reducedMotion = !state.reducedMotion;
+        applyDisplayPreferences();
+        savePreferences();
+        setMessage(state.reducedMotion ? "REDUCED MOTION ENABLED" : "REDUCED MOTION DISABLED", 1.4);
+      }
+
+      function openHelp() {
+        if (state.mode === gameState.HELP) {
+          state.mode = state.previousMode;
+          return;
+        }
+        state.previousMode = state.mode === gameState.PLAYING ? gameState.PAUSED : state.mode;
+        state.mode = gameState.HELP;
+      }
+
       function saveHighScore() {
         state.highScore = Math.max(state.highScore, state.score);
         try {
           localStorage.setItem("brass-beam-high-score", String(state.highScore));
         } catch (error) {
           console.warn("High score could not be saved.", error);
+        }
+        if (state.runRecorded) return;
+
+        const earned = new Set(careerRecords.badges);
+        const previousBadges = new Set(earned);
+        if (state.score > 0) earned.add("firstLight");
+        if (state.bestCombo >= 5) earned.add("steadyHand");
+        if (state.mode === gameState.WATCH_COMPLETE) earned.add("fullWatch");
+        if (state.mode === gameState.WATCH_COMPLETE && state.score === state.deliveries) earned.add("clearSkies");
+        state.badgesThisRun = Array.from(earned).filter(badge => !previousBadges.has(badge));
+        careerRecords.lifetimeGuided += state.score;
+        if (state.mode === gameState.WATCH_COMPLETE) careerRecords.watchesCompleted += 1;
+        careerRecords.badges = Array.from(earned);
+        state.runRecorded = true;
+        try {
+          localStorage.setItem("brass-beam-career", JSON.stringify(careerRecords));
+        } catch (error) {
+          console.warn("Career records could not be saved.", error);
         }
       }
 
@@ -356,6 +481,34 @@
         state.clutchCooldown = 5;
         audioEngine.tick();
         setMessage("LOWER TRACK CLUTCH  /  1.5s", 1.5);
+      }
+
+      function activateFlare() {
+        if (state.mode !== gameState.PLAYING) return;
+        if (state.flareCooldown > 0) {
+          setMessage(`SIGNAL FLARE RECHARGING  /  ${Math.ceil(state.flareCooldown)}s`, 1.4);
+          return;
+        }
+        state.flareTimer = 5;
+        state.flareCooldown = 25;
+        audioEngine.foghorn();
+        setMessage("SIGNAL FLARE  /  FOG CLEARED", 1.6);
+      }
+
+      function activateRepair() {
+        if (state.mode !== gameState.PLAYING) return;
+        if (state.integrity >= 100) {
+          setMessage("LENS INTEGRITY ALREADY FULL", 1.4);
+          return;
+        }
+        if (state.repairCooldown > 0) {
+          setMessage(`REPAIR CREW RECHARGING  /  ${Math.ceil(state.repairCooldown)}s`, 1.4);
+          return;
+        }
+        state.integrity = Math.min(100, state.integrity + 18);
+        state.repairCooldown = 30;
+        audioEngine.chime();
+        setMessage("LENS REPAIRED  /  +18 INTEGRITY", 1.6);
       }
 
       function spawnShards(x, y, count = 28) {
@@ -382,6 +535,7 @@
         const other = second ? pointOnPath(second.track, second.progress, second.sample) : point;
         spawnShards((point.x + other.x) / 2, (point.y + other.y) / 2, second ? 36 : 28);
         state.integrity = Math.max(0, state.integrity - (second ? 14 : 10));
+        state.combo = 0;
         setMessage(message, 1.4);
       }
 
@@ -427,8 +581,16 @@
         state.deliveries = 0;
         state.peakAmperage = 0;
         state.collisionsAvoided = 0;
+        state.combo = 0;
+        state.bestCombo = 0;
+        state.comboBonus = 0;
+        state.flareTimer = 0;
+        state.flareCooldown = 0;
+        state.repairCooldown = 0;
+        state.badgesThisRun = [];
+        state.runRecorded = false;
         state.nextPrismId = 1;
-        state.integrity = 100;
+        state.integrity = difficultySpecs[state.difficulty].startingIntegrity;
         state.filamentTemp = 22;
         state.breakerTimer = 0;
         state.gearAngle = 0;
@@ -454,7 +616,7 @@
       }
 
       function update(dt) {
-        state.visualTime += dt;
+        state.visualTime += dt * (state.reducedMotion ? .2 : 1);
         for (const mote of dustMotes) {
           mote.x += mote.speed * dt;
           mote.y += Math.sin(state.visualTime * .7 + mote.phase) * dt * 3;
@@ -466,7 +628,11 @@
         }
         state.elapsed += dt;
         const waveSpec = waveSpecs[state.wave - 1];
-        state.fogDensity = clamp(.52 + waveSpec.fogAmplitude * Math.sin(state.elapsed * .19) + .1 * Math.sin(state.elapsed * .51 + .8), .18, .94);
+        state.flareTimer = Math.max(0, state.flareTimer - dt);
+        state.flareCooldown = Math.max(0, state.flareCooldown - dt);
+        state.repairCooldown = Math.max(0, state.repairCooldown - dt);
+        const naturalFog = clamp(.52 + waveSpec.fogAmplitude * Math.sin(state.elapsed * .19) + .1 * Math.sin(state.elapsed * .51 + .8), .18, .94);
+        state.fogDensity = state.flareTimer > 0 ? Math.max(.08, naturalFog * .35) : naturalFog;
         state.lowerClutchTimer = Math.max(0, state.lowerClutchTimer - dt);
         state.clutchCooldown = Math.max(0, state.clutchCooldown - dt);
         state.shakeTimer = Math.max(0, state.shakeTimer - dt);
@@ -489,7 +655,7 @@
 
         state.amperage = state.breakerTimer > 0 ? 0 : state.voltage / state.coilResistance;
         state.peakAmperage = Math.max(state.peakAmperage, state.amperage);
-        state.conveyorSpeed = state.breakerTimer > 0 ? 0 : clamp((.18 + state.amperage / 15) * waveSpec.speedMultiplier, .16, 1.35);
+        state.conveyorSpeed = state.breakerTimer > 0 ? 0 : clamp((.18 + state.amperage / 15) * waveSpec.speedMultiplier * difficultySpecs[state.difficulty].speedMultiplier, .16, 1.35);
         state.beamIntensity = state.breakerTimer > 0 ? 0 : clamp((state.amperage - .8) / 5.2, 0, 1);
         audioEngine.update(state.amperage, state.conveyorSpeed, true);
 
@@ -536,7 +702,8 @@
         state.spawnTimer -= dt;
         if (state.spawnTimer <= 0) {
           spawnPrism();
-          state.spawnTimer = Math.max(.78, waveSpec.spawnInterval - Math.floor(state.score / SHIPS_PER_WAVE) * .12) + rand(0, .35);
+          state.spawnTimer = Math.max(.78, waveSpec.spawnInterval * difficultySpecs[state.difficulty].spawnMultiplier -
+            Math.floor(state.score / SHIPS_PER_WAVE) * .12) + rand(0, .35);
         }
 
         const closest = prisms.reduce((near, prism) =>
@@ -589,6 +756,10 @@
             const matched = prism.kind === targetQueue[0];
             if (matched) {
               state.score += 1;
+              state.combo += 1;
+              state.bestCombo = Math.max(state.bestCombo, state.combo);
+              const comboAward = Math.max(0, state.combo - 2);
+              state.comboBonus += comboAward;
               state.integrity = Math.min(100, state.integrity + 1.5);
               audioEngine.chime();
               targetQueue.shift();
@@ -608,10 +779,11 @@
                   }
                   setMessage(`WAVE ${state.wave}  /  ${waveSpecs[state.wave - 1].name.toUpperCase()}`, 2);
                 } else {
-                  setMessage(`${prism.kind} ACCEPTED  /  TARGET ADVANCED`, 1.2);
+                  setMessage(`${prism.kind} ACCEPTED  /  CHAIN x${state.combo}  +${comboAward} BONUS`, 1.2);
                 }
               }
             } else {
+              state.combo = 0;
               shatterPrisms(prism, null, `${prism.kind} / WRONG SOCKET PROFILE`);
             }
             prisms.splice(i, 1);
@@ -1454,8 +1626,15 @@
         ctx.moveTo(34, 666);
         ctx.lineTo(1246, 666);
         ctx.stroke();
-        text(state.mode === gameState.PLAYING ? "SYSTEM ONLINE  ·  AUTO DIVERTER ACTIVE" : "SYSTEM STANDBY", 340, 684, 8, "#829394", "left", 600);
-        text("ESC / P  ·  PAUSE", 1246, 684, 8, "#829394", "right", 600);
+        text(state.mode === gameState.PLAYING ? "SYSTEM ONLINE  ·  AUTO DIVERTER ACTIVE" : "SYSTEM STANDBY", 340, 680, 8, "#829394", "left", 600);
+        text(`CHAIN x${state.combo}  ·  BONUS ${state.comboBonus}`, 700, 680, 8, state.combo >= 3 ? "#e4c47f" : "#829394", "center", 600);
+        text("ESC / P PAUSE  ·  H HELP", 1246, 680, 8, "#829394", "right", 600);
+        const flareStatus = state.flareTimer > 0 ? `ACTIVE ${state.flareTimer.toFixed(1)}s` :
+          state.flareCooldown > 0 ? `${Math.ceil(state.flareCooldown)}s` : "READY";
+        const repairStatus = state.repairCooldown > 0 ? `${Math.ceil(state.repairCooldown)}s` : "READY";
+        text(`F FLARE ${flareStatus}  ·  R REPAIR ${repairStatus}`, 340, 697, 7, "#91a39e", "left", 600);
+        text(`M SOUND ${audioEngine.isMuted() ? "OFF" : "ON"}  ·  C CONTRAST ${state.highContrast ? "ON" : "OFF"}  ·  V MOTION ${state.reducedMotion ? "REDUCED" : "FULL"}`,
+          1246, 697, 7, "#91a39e", "right", 600);
       }
 
       function drawTutorial() {
@@ -1538,62 +1717,123 @@
         text(title, 640, 315, 31, "#e8d5a5", "center", 700);
         ctx.restore();
         text(subtitle, 640, 356, 12, "#9db0aa", "center", 500);
+        const isMenu = state.mode === gameState.MENU;
+        const buttonY = isMenu ? 417 : 397;
+        if (isMenu) {
+          const descriptions = {
+            CALM: "SLOWER TRAFFIC  ·  MORE MATCHES  ·  FULL INTEGRITY",
+            STANDARD: "BALANCED SPEED  ·  STANDARD MATCH RATE",
+            STORM: "FASTER TRAFFIC  ·  FEWER MATCHES  ·  85% INTEGRITY"
+          };
+          text(descriptions[state.difficulty], 640, 375, 8, "#91a39e", "center", 600);
+          const options = Object.keys(difficultySpecs);
+          options.forEach((difficulty, index) => {
+            const x = 462 + index * 119;
+            roundedRect(x, 386, 112, 24, 3);
+            ctx.fillStyle = state.difficulty === difficulty ? "rgba(203, 164, 94, .46)" : "rgba(18, 34, 43, .9)";
+            ctx.fill();
+            ctx.strokeStyle = state.difficulty === difficulty ? "#e4c47f" : "rgba(157, 139, 96, .4)";
+            ctx.stroke();
+            text(difficultySpecs[difficulty].label, x + 56, 398, 8, "#ead5a6", "center", 700);
+          });
+        }
         const buttonGlow = .5 + .5 * Math.sin(state.visualTime * 3);
-        const buttonFill = ctx.createLinearGradient(515, 397, 515, 445);
+        const buttonFill = ctx.createLinearGradient(515, buttonY, 515, buttonY + 48);
         buttonFill.addColorStop(0, "#f0d496");
         buttonFill.addColorStop(1, "#b98e50");
         ctx.save();
         ctx.shadowColor = "rgba(231, 186, 105, .52)";
         ctx.shadowBlur = 8 + buttonGlow * 8;
-        roundedRect(515, 397, 250, 48, 4);
+        roundedRect(515, buttonY, 250, 48, 4);
         ctx.fillStyle = buttonFill;
         ctx.fill();
         ctx.restore();
-        roundedRect(515, 397, 250, 48, 4);
+        roundedRect(515, buttonY, 250, 48, 4);
         ctx.strokeStyle = "rgba(255, 237, 187, .84)";
         ctx.lineWidth = 1;
         ctx.stroke();
-        text(buttonText, 640, 421, 12, "#17232a", "center", 700);
-        text("A / D or ← / → TO SET RESISTANCE  ·  KEEP FILAMENT BELOW 100°", 640, 468, 9, "#829794", "center", 600);
+        text(buttonText, 640, buttonY + 24, 12, "#17232a", "center", 700);
+        if (isMenu) {
+          text("H HELP  ·  M SOUND  ·  C CONTRAST  ·  V REDUCED MOTION", 640, 478, 8, "#829794", "center", 600);
+        } else {
+          text("A / D OR ← / → TO SET RESISTANCE  ·  KEEP FILAMENT BELOW 100°", 640, 468, 9, "#829794", "center", 600);
+        }
+      }
+
+      function drawHelpOverlay() {
+        ctx.fillStyle = "rgba(4, 10, 16, .86)";
+        ctx.fillRect(0, 0, W, H);
+        panel(320, 145, 640, 430, "rgba(13, 27, 37, .98)");
+        ctx.strokeStyle = "rgba(197, 158, 91, .55)";
+        ctx.strokeRect(332, 157, 616, 406);
+        text("LIGHTHOUSE OPERATOR FIELD GUIDE", 640, 190, 10, "#9db0aa", "center", 600);
+        text("GUIDE THE BEACON", 640, 225, 24, "#e8d5a5", "center", 700);
+        const instructions = [
+          "A / D or arrow keys  —  adjust rheostat current and conveyor speed",
+          "SPACE  —  engage the lower-track clutch; P or ESC  —  pause",
+          "F  —  fire a signal flare to clear fog for five seconds",
+          "R  —  restore up to 18 lens integrity (30-second recharge)",
+          "M  —  toggle sound     C  —  high contrast     V  —  reduced motion",
+          "Match each prism to the target telegraph; wrong deliveries damage lenses.",
+          "Keep filament temperature below 100° and guide 25 ships across five watches."
+        ];
+        instructions.forEach((instruction, index) =>
+          text(instruction, 370, 278 + index * 31, 10, index < 5 ? "#d6c79f" : "#91a39e", "left", index < 5 ? 600 : 500));
+        roundedRect(515, 510, 250, 42, 4);
+        ctx.fillStyle = "#d4b77a";
+        ctx.fill();
+        ctx.strokeStyle = "#f0d99f";
+        ctx.stroke();
+        text("BACK TO WATCH  /  H", 640, 531, 11, "#17232a", "center", 700);
       }
 
       function drawSummaryOverlay() {
         const complete = state.mode === gameState.WATCH_COMPLETE;
         ctx.fillStyle = "rgba(4, 10, 16, .78)";
         ctx.fillRect(0, 0, W, H);
-        panel(360, 165, 560, 385, "rgba(13, 27, 37, .98)");
+        panel(360, 145, 560, 430, "rgba(13, 27, 37, .98)");
         ctx.strokeStyle = "rgba(197, 158, 91, .55)";
-        ctx.strokeRect(372, 177, 536, 361);
-        text("NORTH ATLANTIC LIGHTHOUSE  /  WATCH LOG", 640, 201, 9, "#8fa09b", "center", 600);
-        text(complete ? "WATCH COMPLETE" : "WATCH ENDED", 640, 241, 27, "#e8d5a5", "center", 700);
-        text(complete ? "All five maritime waves have been guided." : "The beacon has gone dark. The watch is logged.", 640, 269, 10, "#9db0aa", "center", 500);
+        ctx.strokeRect(372, 157, 536, 406);
+        text("NORTH ATLANTIC LIGHTHOUSE  /  WATCH LOG", 640, 181, 9, "#8fa09b", "center", 600);
+        text(complete ? "WATCH COMPLETE" : "WATCH ENDED", 640, 219, 27, "#e8d5a5", "center", 700);
+        text(complete ? "All five maritime waves have been guided." : "The beacon has gone dark. The watch is logged.", 640, 245, 10, "#9db0aa", "center", 500);
 
-        text("SHIPS GUIDED", 402, 310, 8, "#91a39e", "left", 600);
-        text(`${state.score} / ${TOTAL_SHIPS}`, 402, 335, 18, "#e3d0a2", "left", 600);
-        text("PEAK AMPERAGE", 662, 310, 8, "#91a39e", "left", 600);
-        text(`${state.peakAmperage.toFixed(1)} A`, 662, 335, 18, "#e3d0a2", "left", 600);
-        text("COLLISIONS AVOIDED", 402, 374, 8, "#91a39e", "left", 600);
-        text(String(state.collisionsAvoided), 402, 399, 18, "#e3d0a2", "left", 600);
-        text("DELIVERY ACCURACY", 662, 374, 8, "#91a39e", "left", 600);
+        text("SHIPS GUIDED", 402, 280, 8, "#91a39e", "left", 600);
+        text(`${state.score} / ${TOTAL_SHIPS}`, 402, 301, 18, "#e3d0a2", "left", 600);
+        text("PEAK AMPERAGE", 662, 280, 8, "#91a39e", "left", 600);
+        text(`${state.peakAmperage.toFixed(1)} A`, 662, 301, 18, "#e3d0a2", "left", 600);
+        text("COLLISIONS AVOIDED", 402, 334, 8, "#91a39e", "left", 600);
+        text(String(state.collisionsAvoided), 402, 355, 18, "#e3d0a2", "left", 600);
+        text("DELIVERY ACCURACY", 662, 334, 8, "#91a39e", "left", 600);
         const accuracy = state.deliveries ? Math.round(state.score / state.deliveries * 100) : 0;
-        text(`${accuracy}%`, 662, 399, 18, "#e3d0a2", "left", 600);
-        text("SAVED HIGH SCORE", 402, 433, 8, "#91a39e", "left", 600);
-        text(`${state.highScore} SHIPS`, 402, 455, 13, "#d6bb82", "left", 600);
-        text("CURRENT WAVE", 662, 433, 8, "#91a39e", "left", 600);
-        text(waveSpecs[state.wave - 1].name.toUpperCase(), 662, 455, 10, "#d6bb82", "left", 700);
+        text(`${accuracy}%`, 662, 355, 18, "#e3d0a2", "left", 600);
+        const grade = accuracy >= 95 ? "A" : accuracy >= 80 ? "B" : accuracy >= 65 ? "C" : "D";
+        text("BEST CHAIN / WATCH GRADE", 402, 388, 8, "#91a39e", "left", 600);
+        text(`${state.bestCombo}  /  ${grade}`, 402, 409, 18, "#e3d0a2", "left", 600);
+        text("CHAIN BONUS", 662, 388, 8, "#91a39e", "left", 600);
+        text(String(state.comboBonus), 662, 409, 18, "#e3d0a2", "left", 600);
+        text("LIFETIME GUIDED / WATCHES", 402, 442, 8, "#91a39e", "left", 600);
+        text(`${careerRecords.lifetimeGuided}  /  ${careerRecords.watchesCompleted}`, 402, 463, 14, "#d6bb82", "left", 600);
+        text("HIGH SCORE / DIFFICULTY", 662, 442, 8, "#91a39e", "left", 600);
+        text(`${state.highScore}  /  ${difficultySpecs[state.difficulty].label}`, 662, 463, 12, "#d6bb82", "left", 600);
+        const badgeText = state.badgesThisRun.length
+          ? state.badgesThisRun.map(badge => achievementLabels[badge]).join("  ·  ")
+          : `BADGES EARNED THIS WATCH: ${careerRecords.badges.length}`;
+        text(badgeText, 640, 492, 8, "#9bd5c0", "center", 600);
 
         ctx.fillStyle = "#d4b77a";
-        roundedRect(515, 477, 250, 45, 4);
+        roundedRect(515, 516, 250, 38, 4);
         ctx.fill();
         ctx.strokeStyle = "#f0d99f";
         ctx.stroke();
-        text("REPLAY", 640, 500, 12, "#17232a", "center", 700);
+        text("REPLAY", 640, 535, 11, "#17232a", "center", 700);
       }
 
       function draw() {
         drawGrid();
         ctx.save();
-        const shake = state.shakeTimer > 0 ? Math.sin(state.elapsed * 74) * state.shakeMagnitude * (state.shakeTimer / .26) : 0;
+        const shake = !state.reducedMotion && state.shakeTimer > 0
+          ? Math.sin(state.elapsed * 74) * state.shakeMagnitude * (state.shakeTimer / .26) : 0;
         ctx.translate(shake, -shake * .35);
         drawHeader();
         drawConsole();
@@ -1613,6 +1853,8 @@
           drawOverlay("G0922: FRESNEL RHEOSTAT", "Tune the lighthouse power grid. Guide the optics through the fog.", "START WATCH");
         } else if (state.mode === gameState.PAUSED) {
           drawOverlay("SYSTEM PAUSED", "The conveyor and thermal circuit are on hold.", "CLICK TO RESUME");
+        } else if (state.mode === gameState.HELP) {
+          drawHelpOverlay();
         } else if (state.mode === gameState.GAMEOVER || state.mode === gameState.WATCH_COMPLETE) {
           drawSummaryOverlay();
         }
@@ -1666,9 +1908,22 @@
           return;
         }
         if (state.mode === gameState.GAMEOVER || state.mode === gameState.WATCH_COMPLETE) {
-          if (point.x >= 515 && point.x <= 765 && point.y >= 477 && point.y <= 522) startGame();
+          if (point.x >= 515 && point.x <= 765 && point.y >= 516 && point.y <= 554) startGame();
+        } else if (state.mode === gameState.HELP) {
+          if (point.x >= 515 && point.x <= 765 && point.y >= 510 && point.y <= 552) openHelp();
         } else if (state.mode === gameState.MENU) {
-          startGame();
+          if (point.y >= 386 && point.y <= 410) {
+            const optionIndex = Math.floor((point.x - 462) / 119);
+            const option = Object.keys(difficultySpecs)[optionIndex];
+            const optionLeft = 462 + optionIndex * 119;
+            if (option && point.x >= optionLeft && point.x <= optionLeft + 112) {
+              state.difficulty = option;
+              savePreferences();
+              audioEngine.tick();
+            }
+          } else if (point.x >= 515 && point.x <= 765 && point.y >= 417 && point.y <= 465) {
+            startGame();
+          }
         } else if (state.mode === gameState.PAUSED) {
           state.mode = gameState.PLAYING;
         } else if (point.x > 370 && point.x < 910 && point.y > 220 && point.y < 500) {
@@ -1687,13 +1942,24 @@
         audioEngine.unlock();
         const key = event.key.toLowerCase();
         if (key === "arrowleft" || key === "arrowright" || key === " ") event.preventDefault();
+        if ((key === "m" || key === "c" || key === "v" || key === "h" || key === "?") && event.repeat) return;
+        if (key === "m") { toggleSound(); return; }
+        if (key === "c") { toggleHighContrast(); return; }
+        if (key === "v") { toggleReducedMotion(); return; }
+        if (key === "h" || key === "?") { openHelp(); return; }
+        if (state.mode === gameState.HELP && (key === "escape" || key === "enter")) {
+          openHelp();
+          return;
+        }
         if (key === " " && !event.repeat) {
           if (state.mode === gameState.PLAYING) activateClutch();
           else if (state.mode === gameState.MENU || state.mode === gameState.GAMEOVER || state.mode === gameState.WATCH_COMPLETE) startGame();
           return;
         }
-        if (key === "a" || key === "arrowleft") setResistance(state.targetResistance - 5);
-        if (key === "d" || key === "arrowright") setResistance(state.targetResistance + 5);
+        if (state.mode === gameState.PLAYING && (key === "a" || key === "arrowleft")) setResistance(state.targetResistance - 5);
+        if (state.mode === gameState.PLAYING && (key === "d" || key === "arrowright")) setResistance(state.targetResistance + 5);
+        if (key === "f" && !event.repeat) activateFlare();
+        if (key === "r" && !event.repeat) activateRepair();
         if (key === "escape" || key === "p") {
           if (state.mode === gameState.PLAYING) state.mode = gameState.PAUSED;
           else if (state.mode === gameState.PAUSED) state.mode = gameState.PLAYING;
@@ -1703,6 +1969,13 @@
       });
 
       window.addEventListener("resize", resizeCanvas);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden && state.mode === gameState.PLAYING) {
+          state.mode = gameState.PAUSED;
+          setMessage("WATCH AUTO-PAUSED  /  RETURN AND RESUME", 3);
+        }
+      });
+      applyDisplayPreferences();
       buildBackdrop();
       resizeCanvas();
       animationFrame = requestAnimationFrame(frame);
