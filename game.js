@@ -123,6 +123,7 @@
         combo: 0,
         bestCombo: 0,
         comboBonus: 0,
+        navigationPoints: 0,
         flareTimer: 0,
         flareCooldown: 0,
         repairCooldown: 0,
@@ -607,6 +608,7 @@
         state.combo = 0;
         state.bestCombo = 0;
         state.comboBonus = 0;
+        state.navigationPoints = 0;
         state.flareTimer = 0;
         state.flareCooldown = 0;
         state.repairCooldown = 0;
@@ -787,6 +789,7 @@
               state.bestCombo = Math.max(state.bestCombo, state.combo);
               const comboAward = Math.max(0, state.combo - 2);
               state.comboBonus += comboAward;
+              state.navigationPoints += 100 + comboAward * 25;
               state.integrity = Math.min(100, state.integrity + 1.5);
               audioEngine.chime();
               targetQueue.shift();
@@ -1659,7 +1662,7 @@
         ctx.lineTo(1246, 666);
         ctx.stroke();
         text(state.mode === gameState.PLAYING ? "SYSTEM ONLINE  ·  AUTO DIVERTER ACTIVE" : "SYSTEM STANDBY", 340, 680, 8, "#829394", "left", 600);
-        text(`CHAIN x${state.combo}  ·  BONUS ${state.comboBonus}`, 700, 680, 8, state.combo >= 3 ? "#e4c47f" : "#829394", "center", 600);
+        text(`CHAIN x${state.combo}  ·  SCORE ${state.navigationPoints}`, 700, 680, 8, state.combo >= 3 ? "#e4c47f" : "#829394", "center", 600);
         text("ESC / P PAUSE  ·  H HELP", 1246, 680, 8, "#829394", "right", 600);
         const flareStatus = state.flareTimer > 0 ? `ACTIVE ${state.flareTimer.toFixed(1)}s` :
           state.flareCooldown > 0 ? `${Math.ceil(state.flareCooldown)}s` : "READY";
@@ -1857,8 +1860,8 @@
         const grade = accuracy >= 95 ? "A" : accuracy >= 80 ? "B" : accuracy >= 65 ? "C" : "D";
         text("BEST CHAIN / WATCH GRADE", 402, 388, 8, "#91a39e", "left", 600);
         text(`${state.bestCombo}  /  ${grade}`, 402, 409, 18, "#e3d0a2", "left", 600);
-        text("CHAIN BONUS", 662, 388, 8, "#91a39e", "left", 600);
-        text(String(state.comboBonus), 662, 409, 18, "#e3d0a2", "left", 600);
+        text("NAVIGATION SCORE", 662, 388, 8, "#91a39e", "left", 600);
+        text(String(state.navigationPoints), 662, 409, 18, "#e3d0a2", "left", 600);
         text("LIFETIME GUIDED / WATCHES", 402, 442, 8, "#91a39e", "left", 600);
         text(`${careerRecords.lifetimeGuided}  /  ${careerRecords.watchesCompleted}`, 402, 463, 14, "#d6bb82", "left", 600);
         text("BEST SCORE / DIFFICULTY", 662, 442, 8, "#91a39e", "left", 600);
