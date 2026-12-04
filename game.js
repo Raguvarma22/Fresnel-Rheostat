@@ -41,7 +41,7 @@
         { name: "Gale Force Optics", spawnInterval: 2.05, lowerRatio: .71, speedMultiplier: 1.13, fogAmplitude: .37, matchChance: .78 },
         { name: "Midnight Tempest", spawnInterval: 1.8, lowerRatio: .66, speedMultiplier: 1.18, fogAmplitude: .44, matchChance: .74 }
       ];
-      const SHIPS_PER_WAVE = 3;
+      const SHIPS_PER_WAVE = 5;
       const TOTAL_SHIPS = waveSpecs.length * SHIPS_PER_WAVE;
       const savedHighScore = (() => {
         try {
