@@ -776,6 +776,8 @@
             const matched = prism.kind === targetQueue[0];
             if (matched) {
               state.score += 1;
+              const watchMilestone = state.score % SHIPS_PER_WAVE === 0;
+              if (watchMilestone) state.integrity = Math.min(100, state.integrity + 5);
               state.combo += 1;
               state.bestCombo = Math.max(state.bestCombo, state.combo);
               const comboAward = Math.max(0, state.combo - 2);
@@ -787,7 +789,7 @@
               if (state.score >= TOTAL_SHIPS) {
                 state.mode = gameState.WATCH_COMPLETE;
                 saveHighScore();
-                setMessage("ALL FIVE WATCHES COMPLETE", 3);
+                setMessage(watchMilestone ? "ALL FIVE WATCHES COMPLETE  /  LENSES +5" : "ALL FIVE WATCHES COMPLETE", 3);
               } else {
                 const nextWave = Math.min(waveSpecs.length, Math.floor(state.score / SHIPS_PER_WAVE) + 1);
                 if (nextWave !== state.wave) {
@@ -797,7 +799,7 @@
                     audioEngine.foghorn();
                     state.foghornWave = state.wave;
                   }
-                  setMessage(`WAVE ${state.wave}  /  ${waveSpecs[state.wave - 1].name.toUpperCase()}`, 2);
+                  setMessage(`WAVE ${state.wave}  /  ${waveSpecs[state.wave - 1].name.toUpperCase()}  ·  LENSES +5`, 2);
                 } else {
                   setMessage(`${prism.kind} ACCEPTED  /  CHAIN x${state.combo}  +${comboAward} BONUS`, 1.2);
                 }
