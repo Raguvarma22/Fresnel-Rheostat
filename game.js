@@ -1658,8 +1658,16 @@
         const repairStatus = state.repairCooldown > 0 ? `${Math.ceil(state.repairCooldown)}s` : "READY";
         panel(500, 687, 142, 21, state.flareTimer > 0 ? "rgba(57, 91, 77, .92)" : "rgba(12, 25, 35, .9)");
         text(`F  FLARE ${flareStatus}`, 571, 698, 7, "#d6c79f", "center", 600);
+        ctx.fillStyle = "#172a32";
+        ctx.fillRect(510, 705, 122, 2);
+        ctx.fillStyle = state.flareTimer > 0 ? "#70d6b1" : "#c8a667";
+        ctx.fillRect(510, 705, 122 * (1 - state.flareCooldown / 25), 2);
         panel(650, 687, 142, 21, "rgba(12, 25, 35, .9)");
         text(`R  REPAIR ${repairStatus}`, 721, 698, 7, "#d6c79f", "center", 600);
+        ctx.fillStyle = "#172a32";
+        ctx.fillRect(660, 705, 122, 2);
+        ctx.fillStyle = "#c8a667";
+        ctx.fillRect(660, 705, 122 * (1 - state.repairCooldown / 30), 2);
         text(`M SOUND ${audioEngine.isMuted() ? "OFF" : "ON"}  ·  C CONTRAST ${state.highContrast ? "ON" : "OFF"}  ·  V MOTION ${state.reducedMotion ? "REDUCED" : "FULL"}`,
           1246, 697, 7, "#91a39e", "right", 600);
       }
