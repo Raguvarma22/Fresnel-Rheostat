@@ -1656,7 +1656,10 @@
         const flareStatus = state.flareTimer > 0 ? `ACTIVE ${state.flareTimer.toFixed(1)}s` :
           state.flareCooldown > 0 ? `${Math.ceil(state.flareCooldown)}s` : "READY";
         const repairStatus = state.repairCooldown > 0 ? `${Math.ceil(state.repairCooldown)}s` : "READY";
-        text(`F FLARE ${flareStatus}  ·  R REPAIR ${repairStatus}`, 340, 697, 7, "#91a39e", "left", 600);
+        panel(500, 687, 142, 21, state.flareTimer > 0 ? "rgba(57, 91, 77, .92)" : "rgba(12, 25, 35, .9)");
+        text(`F  FLARE ${flareStatus}`, 571, 698, 7, "#d6c79f", "center", 600);
+        panel(650, 687, 142, 21, "rgba(12, 25, 35, .9)");
+        text(`R  REPAIR ${repairStatus}`, 721, 698, 7, "#d6c79f", "center", 600);
         text(`M SOUND ${audioEngine.isMuted() ? "OFF" : "ON"}  ·  C CONTRAST ${state.highContrast ? "ON" : "OFF"}  ·  V MOTION ${state.reducedMotion ? "REDUCED" : "FULL"}`,
           1246, 697, 7, "#91a39e", "right", 600);
       }
@@ -1933,6 +1936,11 @@
         }
         if (state.mode === gameState.PLAYING && point.x >= 34 && point.x <= 286 && point.y >= 399 && point.y <= 437) {
           activateClutch();
+          return;
+        }
+        if (state.mode === gameState.PLAYING && point.y >= 687 && point.y <= 708) {
+          if (point.x >= 500 && point.x <= 642) activateFlare();
+          else if (point.x >= 650 && point.x <= 792) activateRepair();
           return;
         }
         if (state.mode === gameState.GAMEOVER || state.mode === gameState.WATCH_COMPLETE) {
