@@ -1754,7 +1754,7 @@
         ctx.stroke();
         text(buttonText, 640, buttonY + 24, 12, "#17232a", "center", 700);
         if (isMenu) {
-          text("H HELP  ·  M SOUND  ·  C CONTRAST  ·  V REDUCED MOTION", 640, 478, 8, "#829794", "center", 600);
+          text("← / → DIFFICULTY  ·  H HELP  ·  M SOUND  ·  C CONTRAST  ·  V REDUCED MOTION", 640, 478, 7, "#829794", "center", 600);
         } else {
           text("A / D OR ← / → TO SET RESISTANCE  ·  KEEP FILAMENT BELOW 100°", 640, 468, 9, "#829794", "center", 600);
         }
@@ -1947,6 +1947,15 @@
         if (key === "c") { toggleHighContrast(); return; }
         if (key === "v") { toggleReducedMotion(); return; }
         if (key === "h" || key === "?") { openHelp(); return; }
+        if (state.mode === gameState.MENU && (key === "arrowleft" || key === "arrowright")) {
+          const options = Object.keys(difficultySpecs);
+          const currentIndex = options.indexOf(state.difficulty);
+          const direction = key === "arrowleft" ? -1 : 1;
+          state.difficulty = options[(currentIndex + direction + options.length) % options.length];
+          savePreferences();
+          audioEngine.tick();
+          return;
+        }
         if (state.mode === gameState.HELP && (key === "escape" || key === "enter")) {
           openHelp();
           return;
