@@ -89,6 +89,20 @@
           return 0;
         }
       })();
+      const difficultyHighScores = (() => {
+        let storedScores = {};
+        try {
+          storedScores = JSON.parse(localStorage.getItem("brass-beam-difficulty-high-scores") || "{}");
+        } catch (error) {
+          console.warn("Difficulty high scores are unavailable.", error);
+        }
+        const scores = {};
+        for (const difficulty of Object.keys(difficultySpecs)) {
+          const value = storedScores && storedScores[difficulty];
+          scores[difficulty] = Number.isFinite(value) && value > 0 ? value : 0;
+        }
+        return scores;
+      })();
       const state = {
         mode: gameState.MENU,
         coilResistance: 42,
@@ -454,6 +468,12 @@
           localStorage.setItem("brass-beam-high-score", String(state.highScore));
         } catch (error) {
           console.warn("High score could not be saved.", error);
+        }
+        difficultyHighScores[state.difficulty] = Math.max(difficultyHighScores[state.difficulty], state.score);
+        try {
+          localStorage.setItem("brass-beam-difficulty-high-scores", JSON.stringify(difficultyHighScores));
+        } catch (error) {
+          console.warn("Difficulty high scores could not be saved.", error);
         }
         if (state.runRecorded) return;
 
@@ -1814,8 +1834,8 @@
         text(String(state.comboBonus), 662, 409, 18, "#e3d0a2", "left", 600);
         text("LIFETIME GUIDED / WATCHES", 402, 442, 8, "#91a39e", "left", 600);
         text(`${careerRecords.lifetimeGuided}  /  ${careerRecords.watchesCompleted}`, 402, 463, 14, "#d6bb82", "left", 600);
-        text("HIGH SCORE / DIFFICULTY", 662, 442, 8, "#91a39e", "left", 600);
-        text(`${state.highScore}  /  ${difficultySpecs[state.difficulty].label}`, 662, 463, 12, "#d6bb82", "left", 600);
+        text("BEST SCORE / DIFFICULTY", 662, 442, 8, "#91a39e", "left", 600);
+        text(`${difficultyHighScores[state.difficulty]}  /  ${difficultySpecs[state.difficulty].label}`, 662, 463, 12, "#d6bb82", "left", 600);
         const badgeText = state.badgesThisRun.length
           ? state.badgesThisRun.map(badge => achievementLabels[badge]).join("  ·  ")
           : `BADGES EARNED THIS WATCH: ${careerRecords.badges.length}`;
