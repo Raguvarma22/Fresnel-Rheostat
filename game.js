@@ -43,7 +43,8 @@
         firstLight: "FIRST LIGHT",
         steadyHand: "STEADY HAND",
         fullWatch: "FULL WATCH",
-        clearSkies: "CLEAR SKIES"
+        clearSkies: "CLEAR SKIES",
+        stormRunner: "STORM RUNNER"
       };
       const savedPreferences = (() => {
         try {
@@ -483,6 +484,7 @@
         if (state.bestCombo >= 5) earned.add("steadyHand");
         if (state.mode === gameState.WATCH_COMPLETE) earned.add("fullWatch");
         if (state.mode === gameState.WATCH_COMPLETE && state.score === state.deliveries) earned.add("clearSkies");
+        if (state.mode === gameState.WATCH_COMPLETE && state.difficulty === "STORM") earned.add("stormRunner");
         state.badgesThisRun = Array.from(earned).filter(badge => !previousBadges.has(badge));
         careerRecords.lifetimeGuided += state.score;
         if (state.mode === gameState.WATCH_COMPLETE) careerRecords.watchesCompleted += 1;
